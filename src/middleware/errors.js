@@ -2,6 +2,9 @@
 
 const { DomainError } = require('../utils/errors');
 
+const AUTH_MESSAGE = 'Missing or invalid authorization token.';
+const INTERNAL_MESSAGE = 'Something went wrong.';
+
 /** Errors that are safe to send to the client. */
 class ApiError extends Error {
   constructor(status, code, message) {
@@ -13,21 +16,24 @@ class ApiError extends Error {
 }
 
 function unauthorized() {
-  return new ApiError(401, 'unauthorized', 'Missing or invalid authorization token.');
+  return new ApiError(401, 'unauthorized', AUTH_MESSAGE);
 }
 
 /** Map service error codes to HTTP status codes and client error codes. */
 const DOMAIN_ERROR_MAP = Object.freeze({
-  unauthenticated: { status: 401, code: 'unauthorized', message: 'Missing or invalid authorization token.' },
+  unauthenticated: { status: 401, code: 'unauthorized', message: AUTH_MESSAGE },
   'invalid-argument': { status: 400, code: 'invalid_argument' },
   'failed-precondition': { status: 400, code: 'failed_precondition' },
   'not-found': { status: 404, code: 'not_found' },
-  internal: { status: 500, code: 'internal', message: 'Something went wrong.' },
 });
+
+function sendError(res, status, code, message) {
+  res.status(status).json({ error: { code, message } });
+}
 
 /** Unknown route. */
 function notFoundHandler(req, res) {
-  res.status(404).json({ error: { code: 'not_found', message: 'Resource not found.' } });
+  sendError(res, 404, 'not_found', 'Resource not found.');
 }
 
 /**
@@ -41,25 +47,23 @@ function errorHandler(err, req, res, next) {
   }
 
   if (err instanceof ApiError) {
-    res.status(err.status).json({ error: { code: err.code, message: err.message } });
+    sendError(res, err.status, err.code, err.message);
     return;
   }
 
   if (err instanceof DomainError && DOMAIN_ERROR_MAP[err.code]) {
     const mapped = DOMAIN_ERROR_MAP[err.code];
-    res.status(mapped.status).json({
-      error: { code: mapped.code, message: mapped.message || err.message },
-    });
+    sendError(res, mapped.status, mapped.code, mapped.message || err.message);
     return;
   }
 
   if (err && err.type === 'entity.parse.failed') {
-    res.status(400).json({ error: { code: 'invalid_json', message: 'Request body must be valid JSON.' } });
+    sendError(res, 400, 'invalid_json', 'Request body must be valid JSON.');
     return;
   }
 
   console.error('[kindred-api] Unhandled error:', err && err.message ? err.message : err);
-  res.status(500).json({ error: { code: 'internal', message: 'Something went wrong.' } });
+  sendError(res, 500, 'internal', INTERNAL_MESSAGE);
 }
 
 module.exports = { ApiError, unauthorized, notFoundHandler, errorHandler };

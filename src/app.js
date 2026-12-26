@@ -4,18 +4,21 @@ const express = require('express');
 const { createMatchesRouter } = require('./routes/matches');
 const { createSignupRouter } = require('./routes/signup');
 const { createSwipesRouter } = require('./routes/swipes');
+const { createCloudinaryRouter } = require('./routes/cloudinary');
 const { createAuthMiddleware } = require('./middleware/auth');
+const { createCloudinaryController } = require('./controllers/cloudinaryController');
 const { createMatchesController } = require('./controllers/matchesController');
 const { createSignupController } = require('./controllers/signupController');
 const { createSwipesController } = require('./controllers/swipesController');
 const { notFoundHandler, errorHandler } = require('./middleware/errors');
 const { cors } = require('./middleware/cors');
+const { createDependencies } = require('./dependencies');
 
 /**
- * Build the Express app. Tests can inject `verifyIdToken` and the services.
+ * Build the Express app. Tests can inject `verifyIdToken` and `services`.
  * All wiring happens here: route -> middleware -> controller -> service -> repository.
  */
-function createApp({ verifyIdToken, matchesService, signupService, swipeService } = {}) {
+function createApp({ verifyIdToken, services = createDependencies() } = {}) {
   const app = express();
   app.disable('x-powered-by');
   app.use(cors);
@@ -27,9 +30,16 @@ function createApp({ verifyIdToken, matchesService, signupService, swipeService 
 
   const authMiddleware = createAuthMiddleware({ verifyIdToken });
 
-  app.use('/signup', createSignupRouter(authMiddleware, createSignupController({ signupService })));
-  app.use('/swipes', createSwipesRouter(authMiddleware, createSwipesController({ swipeService })));
-  app.use('/matches', createMatchesRouter(authMiddleware, createMatchesController({ matchesService })));
+  app.use('/signup', createSignupRouter(authMiddleware, createSignupController({ signupService: services.signup })));
+  app.use('/swipes', createSwipesRouter(authMiddleware, createSwipesController({ swipeService: services.swipe })));
+  app.use('/matches', createMatchesRouter(authMiddleware, createMatchesController({ matchesService: services.matches })));
+  app.use(
+    '/api/cloudinary',
+    createCloudinaryRouter(
+      authMiddleware,
+      createCloudinaryController({ cloudinaryService: services.cloudinary }),
+    ),
+  );
 
   app.use(notFoundHandler);
   app.use(errorHandler);

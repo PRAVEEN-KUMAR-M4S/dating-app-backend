@@ -1,39 +1,20 @@
 'use strict';
 
-const { DECISIONS } = require('../config/constants');
-const { invalidArgument, unauthenticated } = require('../utils/errors');
-const { createDependencies } = require('../dependencies');
+const { invalidArgument } = require('../utils/errors');
+const { requireUid, requireJsonBody } = require('../utils/request');
 
 /** Handles POST /swipes. Takes the uid only from the verified token. */
-function createSwipesController({ swipeService } = {}) {
-  let service = swipeService;
-  const getService = () => {
-    if (!service) service = createDependencies().services.swipe;
-    return service;
-  };
-
+function createSwipesController({ swipeService }) {
   return {
     async swipe(req, res, next) {
       try {
-        const uid = req.user && req.user.uid;
-        if (typeof uid !== 'string' || uid === '') {
-          throw unauthenticated();
-        }
-
-        const body = req.body;
-        if (body === null || typeof body !== 'object' || Array.isArray(body)) {
-          throw invalidArgument('Request body must be a JSON object.');
-        }
-
-        const { targetId, decision } = body;
+        const uid = requireUid(req);
+        const { targetId, decision } = requireJsonBody(req);
         if (typeof targetId !== 'string' || targetId.trim() === '') {
           throw invalidArgument('"targetId" is required and must be a non-empty string.');
         }
-        if (decision !== DECISIONS.ACCEPT && decision !== DECISIONS.DECLINE) {
-          throw invalidArgument('"decision" must be "accept" or "decline".');
-        }
 
-        const result = await getService().swipe({ uid, targetId: targetId.trim(), decision });
+        const result = await swipeService.swipe({ uid, targetId, decision });
         res.status(200).json(result);
       } catch (error) {
         next(error);

@@ -2,11 +2,7 @@
 
 const { FieldValue } = require('firebase-admin/firestore');
 const { COLLECTIONS } = require('../config/constants');
-
-async function readDocument(ref, tx) {
-  const snapshot = tx ? await tx.get(ref) : await ref.get();
-  return snapshot.exists ? snapshot.data() : null;
-}
+const { readDocument, writeDocument } = require('./firestoreHelpers');
 
 /** Firestore access for swipes/{uid}/decisions/{targetId}. */
 function createSwipeRepository(db) {
@@ -19,19 +15,13 @@ function createSwipeRepository(db) {
 
   return {
     /** Returns { decision, createdAt } or null. */
-    async getDecision(uid, targetId, tx = null) {
+    getDecision(uid, targetId, tx = null) {
       return readDocument(decisionRef(uid, targetId), tx);
     },
 
     /** Write a decision with a server timestamp. */
-    async setDecision(uid, targetId, decision, tx = null) {
-      const ref = decisionRef(uid, targetId);
-      const data = { decision, createdAt: FieldValue.serverTimestamp() };
-      if (tx) {
-        tx.set(ref, data);
-        return;
-      }
-      await ref.set(data);
+    setDecision(uid, targetId, decision, tx = null) {
+      return writeDocument(decisionRef(uid, targetId), { decision, createdAt: FieldValue.serverTimestamp() }, tx);
     },
   };
 }

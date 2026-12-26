@@ -1,39 +1,25 @@
 'use strict';
 
 const { COLLECTIONS } = require('../config/constants');
-
-async function readDocument(ref, tx) {
-  const snapshot = tx ? await tx.get(ref) : await ref.get();
-  return snapshot.exists ? snapshot.data() : null;
-}
+const { readDocument, writeDocument, updateDocument } = require('./firestoreHelpers');
 
 /** Firestore access for profiles/{uid}. */
 function createProfileRepository(db) {
-  const collection = () => db.collection(COLLECTIONS.PROFILES);
+  const doc = (uid) => db.collection(COLLECTIONS.PROFILES).doc(uid);
 
   return {
-    async get(uid, tx = null) {
-      return readDocument(collection().doc(uid), tx);
+    get(uid, tx = null) {
+      return readDocument(doc(uid), tx);
     },
 
     /** Write the whole profile document. */
-    async set(uid, data, tx = null) {
-      const ref = collection().doc(uid);
-      if (tx) {
-        tx.set(ref, data);
-        return;
-      }
-      await ref.set(data);
+    set(uid, data, tx = null) {
+      return writeDocument(doc(uid), data, tx);
     },
 
     /** Update only the age field. */
-    async updateAge(uid, age, tx = null) {
-      const ref = collection().doc(uid);
-      if (tx) {
-        tx.update(ref, { age });
-        return;
-      }
-      await ref.update({ age });
+    updateAge(uid, age, tx = null) {
+      return updateDocument(doc(uid), { age }, tx);
     },
 
     /** Read many profiles. Returns a Map of uid -> data. */
@@ -41,8 +27,8 @@ function createProfileRepository(db) {
       const unique = [...new Set(uids)];
       const result = new Map();
       for (let index = 0; index < unique.length; index += 300) {
-        const chunk = unique.slice(index, index + 300);
-        const snapshots = await db.getAll(...chunk.map((uid) => collection().doc(uid)));
+        const refs = unique.slice(index, index + 300).map(doc);
+        const snapshots = await db.getAll(...refs);
         snapshots.forEach((snapshot) => {
           if (snapshot.exists) result.set(snapshot.id, snapshot.data());
         });

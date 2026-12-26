@@ -1,7 +1,6 @@
 'use strict';
 
 const ISO_DATE_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;
-const MS_PER_DAY = 24 * 60 * 60 * 1000;
 
 /**
  * Parse a strict "YYYY-MM-DD" date string.
@@ -40,12 +39,6 @@ function calculateAge(dob, now = new Date()) {
   return age;
 }
 
-/** True when the person is at least `minAge` on `now`. */
-function isAtLeastAge(dob, minAge, now = new Date()) {
-  const age = calculateAge(dob, now);
-  return age !== null && age >= minAge;
-}
-
 /** Format a Date as "YYYY-MM-DD" in UTC. */
 function toIsoDate(date) {
   const year = String(date.getUTCFullYear()).padStart(4, '0');
@@ -54,9 +47,4 @@ function toIsoDate(date) {
   return `${year}-${month}-${day}`;
 }
 
-/** Days between two Date values (whole days). */
-function daysBetween(earlier, later) {
-  return Math.floor((later.getTime() - earlier.getTime()) / MS_PER_DAY);
-}
-
-module.exports = { parseIsoDate, calculateAge, isAtLeastAge, toIsoDate, daysBetween };
+module.exports = { parseIsoDate, calculateAge, toIsoDate };

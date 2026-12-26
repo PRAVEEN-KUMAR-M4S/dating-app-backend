@@ -1,16 +1,15 @@
 'use strict';
 
-const { getConfig, assertRealFirebaseConfig } = require('./config/env');
+const { getConfig } = require('./config/env');
 const { initializeFirebase } = require('./config/firebase');
 const { createApp } = require('./app');
 
 let config;
 try {
   config = getConfig();
-  assertRealFirebaseConfig(config);
   initializeFirebase();
 } catch (error) {
-  console.error(`[kindred-api] Startup failed: ${error && error.message ? error.message : error}`);
+  console.error(`[kindred-api] Startup failed: ${error?.message || error}`);
   process.exit(1);
 }
 
@@ -21,7 +20,7 @@ const server = app.listen(config.port, config.host, () => {
 });
 
 server.on('error', (error) => {
-  console.error(`[kindred-api] Server failed: ${error && error.message ? error.message : error}`);
+  console.error(`[kindred-api] Server failed: ${error?.message || error}`);
   process.exit(1);
 });
 

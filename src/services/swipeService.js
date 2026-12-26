@@ -26,20 +26,19 @@ function createSwipeService({
   transactionRepository,
 }) {
   async function swipe({ uid, targetId, decision }) {
-    if (typeof targetId !== 'string' || targetId.trim() === '') {
+    const cleanTargetId = typeof targetId === 'string' ? targetId.trim() : '';
+    if (cleanTargetId === '') {
       throw invalidArgument('"targetId" must be a non-empty string.');
     }
-    const cleanTargetId = targetId.trim();
-
     if (decision !== DECISIONS.ACCEPT && decision !== DECISIONS.DECLINE) {
       throw invalidArgument('"decision" must be "accept" or "decline".');
     }
-
     if (uid === cleanTargetId) {
       throw invalidArgument('You cannot swipe on your own profile.');
     }
 
     const matchId = buildMatchId(uid, cleanTargetId);
+    const matchUsers = buildMatchUsers(uid, cleanTargetId);
 
     const result = await transactionRepository.run(async (tx) => {
       // ---- reads before writes ----
@@ -73,21 +72,15 @@ function createSwipeService({
       // ---- writes ----
       await swipeRepository.setDecision(uid, cleanTargetId, decision, tx);
 
-      let matched = false;
-      const bothAccepted = decision === DECISIONS.ACCEPT && reverseDecision !== null && reverseDecision.decision === DECISIONS.ACCEPT;
+      const bothAccepted = decision === DECISIONS.ACCEPT && reverseDecision?.decision === DECISIONS.ACCEPT;
       if (bothAccepted) {
-        matched = true;
         if (existingMatch === null) {
-          await matchRepository.createMatch(matchId, buildMatchUsers(uid, cleanTargetId), tx);
+          await matchRepository.createMatch(matchId, matchUsers, tx);
         }
+        return { decision, alreadyDecided: false, matched: true, matchId };
       }
 
-      return {
-        decision,
-        alreadyDecided: false,
-        matched,
-        matchId: matched ? matchId : null,
-      };
+      return { decision, alreadyDecided: false, matched: false, matchId: null };
     });
 
     // An accept that did not see the other accept yet may be racing with it.
@@ -102,14 +95,11 @@ function createSwipeService({
       const existingMatch = await matchRepository.getMatch(matchId, tx);
 
       const bothAccepted =
-        myDecision !== null &&
-        myDecision.decision === DECISIONS.ACCEPT &&
-        reverseDecision !== null &&
-        reverseDecision.decision === DECISIONS.ACCEPT;
-
+        myDecision?.decision === DECISIONS.ACCEPT && reverseDecision?.decision === DECISIONS.ACCEPT;
       if (!bothAccepted) return { matched: false };
+
       if (existingMatch === null) {
-        await matchRepository.createMatch(matchId, buildMatchUsers(uid, cleanTargetId), tx);
+        await matchRepository.createMatch(matchId, matchUsers, tx);
       }
       return { matched: true };
     });

@@ -32,9 +32,4 @@ function notFound(message = 'Not found.') {
   return new DomainError('not-found', message);
 }
 
-/** Unexpected server error. The message must not contain internal details. */
-function internal(message = 'Something went wrong.') {
-  return new DomainError('internal', message);
-}
-
-module.exports = { DomainError, unauthenticated, invalidArgument, failedPrecondition, notFound, internal };
+module.exports = { DomainError, unauthenticated, invalidArgument, failedPrecondition, notFound };

@@ -10,11 +10,9 @@ const { createTransactionRepository } = require('./repositories/transactionRepos
 const { createSignupService } = require('./services/signupService');
 const { createSwipeService } = require('./services/swipeService');
 const { createMatchesService } = require('./services/matchesService');
+const { createCloudinaryService } = require('./services/cloudinaryService');
 
-/**
- * Wire repositories into services. Called on the first request so tests that
- * inject fakes never touch the Admin SDK.
- */
+/** Wire repositories into services. */
 function createDependencies() {
   const db = getDb();
   const auth = getFirebaseAuth();
@@ -27,24 +25,23 @@ function createDependencies() {
   const transactionRepository = createTransactionRepository(db);
 
   return {
-    services: {
-      signup: createSignupService({
-        userRepository,
-        profileRepository,
-        authRepository,
-        transactionRepository,
-      }),
-      swipe: createSwipeService({
-        profileRepository,
-        swipeRepository,
-        matchRepository,
-        transactionRepository,
-      }),
-      matches: createMatchesService({
-        matchesRepository: matchRepository,
-        profileRepository,
-      }),
-    },
+    signup: createSignupService({
+      userRepository,
+      profileRepository,
+      authRepository,
+      transactionRepository,
+    }),
+    swipe: createSwipeService({
+      profileRepository,
+      swipeRepository,
+      matchRepository,
+      transactionRepository,
+    }),
+    matches: createMatchesService({
+      matchRepository,
+      profileRepository,
+    }),
+    cloudinary: createCloudinaryService(),
   };
 }
 

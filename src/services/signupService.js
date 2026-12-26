@@ -21,7 +21,8 @@ function createSignupService({
   now = () => new Date(),
 }) {
   async function completeSignup({ uid, dob }) {
-    const today = toIsoDate(now());
+    const current = now();
+    const today = toIsoDate(current);
 
     const outcome = await transactionRepository.run(async (tx) => {
       // ---- reads before writes ----
@@ -30,23 +31,21 @@ function createSignupService({
 
       const existingDob =
         existingUser && typeof existingUser.dob === 'string' && existingUser.dob.length > 0
-          ? existingUser.dob
+          ? existingUser.dob.trim()
           : null;
 
-      // Never overwrite an existing dob: it wins over the new input.
-      const effectiveDob = existingDob !== null ? existingDob : dob;
+      // An existing dob wins over the new input.
+      const finalDob = existingDob !== null ? existingDob : dob.trim();
 
-      const parsed = parseIsoDate(effectiveDob);
+      const parsed = parseIsoDate(finalDob);
       if (!parsed) {
         throw invalidArgument('"dob" must be a valid date in YYYY-MM-DD format.');
       }
-
-      const normalizedDob = toIsoDate(new Date(Date.UTC(parsed.year, parsed.month - 1, parsed.day)));
-      if (normalizedDob > today) {
+      if (finalDob > today) {
         throw invalidArgument('Date of birth cannot be in the future.');
       }
 
-      const age = calculateAge(parsed, now());
+      const age = calculateAge(parsed, current);
       if (age < MIN_AGE) {
         // No writes happen. The Auth account is deleted after the transaction.
         return { underage: true };
@@ -58,7 +57,7 @@ function createSignupService({
           uid,
           {
             fullName: existingUser && typeof existingUser.fullName === 'string' ? existingUser.fullName : '',
-            dob: normalizedDob,
+            dob: finalDob,
           },
           tx,
         );
@@ -85,9 +84,9 @@ function createSignupService({
 
       return {
         underage: false,
-        dob: normalizedDob,
+        dob: finalDob,
         age,
-        profileComplete: Boolean(existingProfile && existingProfile.profileComplete === true),
+        profileComplete: existingProfile?.profileComplete === true,
       };
     });
 

@@ -1,30 +1,23 @@
 'use strict';
 
-/** Convert a Firestore Timestamp, Date or date string to ISO 8601. */
+/** Convert a Firestore Timestamp or Date to ISO 8601. */
 function toIsoString(value) {
   if (!value) return null;
   if (typeof value.toDate === 'function') return value.toDate().toISOString();
   if (value instanceof Date) return value.toISOString();
-  if (typeof value === 'string') {
-    const date = new Date(value);
-    return Number.isNaN(date.getTime()) ? null : date.toISOString();
-  }
-  if (typeof value === 'object' && typeof value.seconds === 'number') {
-    return new Date(value.seconds * 1000).toISOString();
-  }
   return null;
 }
 
 /** Presentation data for the matches list. */
-function createMatchesService({ matchesRepository, profileRepository }) {
+function createMatchesService({ matchRepository, profileRepository }) {
   async function listMatches(uid) {
     if (typeof uid !== 'string' || uid === '') return [];
 
-    const matches = await matchesRepository.listForUser(uid);
-    if (!matches || matches.length === 0) return [];
+    const matches = await matchRepository.listForUser(uid);
+    if (matches.length === 0) return [];
 
     const seen = new Set();
-    const rows = [];
+    const others = [];
     for (const match of matches) {
       const users = Array.isArray(match.users) ? match.users : [];
       if (users.length !== 2 || !users.includes(uid)) continue;
@@ -32,14 +25,14 @@ function createMatchesService({ matchesRepository, profileRepository }) {
       if (typeof otherUid !== 'string' || otherUid === '' || otherUid === uid) continue;
       if (seen.has(otherUid)) continue;
       seen.add(otherUid);
-      rows.push({ otherUid, match });
+      others.push({ otherUid, matchedAt: match.createdAt });
     }
-    if (rows.length === 0) return [];
+    if (others.length === 0) return [];
 
-    const profiles = await profileRepository.getMany(rows.map((row) => row.otherUid));
+    const profiles = await profileRepository.getMany(others.map((row) => row.otherUid));
 
     const result = [];
-    for (const { otherUid, match } of rows) {
+    for (const { otherUid, matchedAt } of others) {
       const profile = profiles.get(otherUid);
       if (!profile) continue;
       result.push({
@@ -48,7 +41,7 @@ function createMatchesService({ matchesRepository, profileRepository }) {
         age: typeof profile.age === 'number' ? profile.age : null,
         city: typeof profile.city === 'string' ? profile.city : '',
         imageUrl: typeof profile.photoUrl === 'string' ? profile.photoUrl : '',
-        matchedAt: toIsoString(match.createdAt),
+        matchedAt: toIsoString(matchedAt),
       });
     }
 
@@ -59,4 +52,4 @@ function createMatchesService({ matchesRepository, profileRepository }) {
   return { listMatches };
 }
 
-module.exports = { createMatchesService, toIsoString };
+module.exports = { createMatchesService };

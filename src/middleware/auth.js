@@ -12,14 +12,7 @@ function createAuthMiddleware({ verifyIdToken } = {}) {
 
   return async function requireAuth(req, res, next) {
     const header = req.headers.authorization;
-    if (typeof header !== 'string') {
-      next(unauthorized());
-      return;
-    }
-
-    const parts = header.trim().split(/\s+/);
-    const scheme = parts[0];
-    const token = parts.slice(1).join('');
+    const [scheme, token] = typeof header === 'string' ? header.trim().split(/\s+/) : [];
     if (!scheme || scheme.toLowerCase() !== 'bearer' || !token) {
       next(unauthorized());
       return;
