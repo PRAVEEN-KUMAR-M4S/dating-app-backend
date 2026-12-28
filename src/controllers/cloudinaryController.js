@@ -3,13 +3,21 @@
 const { invalidArgument } = require('../utils/errors');
 const { requireUid } = require('../utils/request');
 
-/** Handles the Cloudinary upload signature and image delete routes. */
+/** Handles the Cloudinary upload and delete routes. */
 function createCloudinaryController({ cloudinaryService }) {
   return {
-    async getSignature(req, res, next) {
+    async uploadImage(req, res, next) {
       try {
         const uid = requireUid(req);
-        res.status(200).json(cloudinaryService.createUploadSignature(uid));
+        if (!req.file) {
+          throw invalidArgument('"file" is required.');
+        }
+
+        const result = await cloudinaryService.uploadProfilePhoto(
+          uid,
+          req.file,
+        );
+        res.status(200).json(result);
       } catch (error) {
         next(error);
       }

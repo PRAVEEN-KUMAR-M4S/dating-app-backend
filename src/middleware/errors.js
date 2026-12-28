@@ -1,6 +1,7 @@
 'use strict';
 
 const { DomainError } = require('../utils/errors');
+const { MAX_IMAGE_BYTES } = require('./upload');
 
 const AUTH_MESSAGE = 'Missing or invalid authorization token.';
 const INTERNAL_MESSAGE = 'Something went wrong.';
@@ -59,6 +60,16 @@ function errorHandler(err, req, res, next) {
 
   if (err && err.type === 'entity.parse.failed') {
     sendError(res, 400, 'invalid_json', 'Request body must be valid JSON.');
+    return;
+  }
+
+  if (err && err.name === 'MulterError') {
+    const maxMb = MAX_IMAGE_BYTES / (1024 * 1024);
+    const message =
+      err.code === 'LIMIT_FILE_SIZE'
+        ? `Image is too large. Maximum size is ${maxMb} MB.`
+        : 'Send one image in the "file" field.';
+    sendError(res, 400, 'invalid_argument', message);
     return;
   }
 

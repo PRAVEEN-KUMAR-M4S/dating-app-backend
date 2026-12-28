@@ -41,7 +41,7 @@ function createSwipeService({
     const matchUsers = buildMatchUsers(uid, cleanTargetId);
 
     const result = await transactionRepository.run(async (tx) => {
-      // ---- reads before writes ----
+      // ---- reads ----
       const myProfile = await profileRepository.get(uid, tx);
       const targetProfile = await profileRepository.get(cleanTargetId, tx);
       const existingDecision = await swipeRepository.getDecision(uid, cleanTargetId, tx);

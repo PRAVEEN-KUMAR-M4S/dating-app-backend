@@ -1,6 +1,8 @@
 'use strict';
 
 const express = require('express');
+const swaggerUi = require('swagger-ui-express');
+const openapiDocument = require('../openapi.json');
 const { createMatchesRouter } = require('./routes/matches');
 const { createSignupRouter } = require('./routes/signup');
 const { createSwipesRouter } = require('./routes/swipes');
@@ -27,6 +29,18 @@ function createApp({ verifyIdToken, services = createDependencies() } = {}) {
   app.get('/health', (req, res) => {
     res.status(200).json({ status: 'ok' });
   });
+
+  app.get('/openapi.json', (req, res) => {
+    res.json(openapiDocument);
+  });
+  app.use(
+    '/docs',
+    swaggerUi.serve,
+    swaggerUi.setup(openapiDocument, {
+      customSiteTitle: 'Kindred API Docs',
+      swaggerOptions: { persistAuthorization: true },
+    }),
+  );
 
   const authMiddleware = createAuthMiddleware({ verifyIdToken });
 

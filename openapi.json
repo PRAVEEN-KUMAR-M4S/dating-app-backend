@@ -1,0 +1,392 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "Kindred API",
+    "version": "1.0.0",
+    "description": "Backend API for the Kindred dating app.\n\n**How to test protected routes**\n1. Sign in to the Flutter app with a real test account.\n2. Get a Firebase ID token for that user.\n3. Click **Authorize**, paste only the token (no `Bearer `), and click **Authorize** again.\n4. Open a route, click **Try it out**, fill the fields, and click **Execute**.\n\nProtected routes use the verified token. The server never trusts a user ID from the body or query."
+  },
+  "servers": [
+    {
+      "url": "/",
+      "description": "Same server as this docs page"
+    },
+    {
+      "url": "https://dating-app-backend-i5q5.onrender.com",
+      "description": "Deployed Render backend"
+    },
+    {
+      "url": "http://localhost:3000",
+      "description": "Local backend"
+    }
+  ],
+  "tags": [
+    { "name": "Health" },
+    { "name": "Signup" },
+    { "name": "Swipes" },
+    { "name": "Matches" },
+    { "name": "Cloudinary" }
+  ],
+  "paths": {
+    "/health": {
+      "get": {
+        "tags": ["Health"],
+        "summary": "Check that the API is running",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Server is up",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": { "type": "string", "example": "ok" }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/signup/complete": {
+      "post": {
+        "tags": ["Signup"],
+        "summary": "Complete signup with a date of birth",
+        "description": "Saves the date of birth, calculates age on the server, and creates users/{uid} and profiles/{uid}. An existing date of birth is never overwritten. Underage accounts are deleted and get 400.",
+        "security": [{ "bearerAuth": [] }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/SignupCompleteRequest" },
+              "example": { "dob": "2000-01-31" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Signup is complete",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/SignupCompleteResponse" },
+                "example": {
+                  "uid": "firebase-user-id",
+                  "dob": "2000-01-31",
+                  "age": 26,
+                  "profileComplete": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad date, future date, or user is under 18",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "401": {
+            "description": "Missing or invalid token",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "500": {
+            "description": "Server error",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          }
+        }
+      }
+    },
+    "/swipes": {
+      "post": {
+        "tags": ["Swipes"],
+        "summary": "Send an accept or decline decision",
+        "description": "Your own profile and the target profile must be complete. You cannot swipe on yourself. Repeating the same decision is safe. A match is created only when both users accept.",
+        "security": [{ "bearerAuth": [] }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/SwipeRequest" },
+              "example": { "targetId": "another-firebase-user-id", "decision": "accept" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Decision saved",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/SwipeResponse" },
+                "example": {
+                  "decision": "accept",
+                  "alreadyDecided": false,
+                  "matched": true,
+                  "matchId": "alice_bob"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad input, incomplete profile, self-swipe, or missing target",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "401": {
+            "description": "Missing or invalid token",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "500": {
+            "description": "Server error",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          }
+        }
+      }
+    },
+    "/matches": {
+      "get": {
+        "tags": ["Matches"],
+        "summary": "List my matches",
+        "description": "Returns the profiles of users who accepted each other with me. Newest match first. Returns an empty array when there are no matches.",
+        "security": [{ "bearerAuth": [] }],
+        "responses": {
+          "200": {
+            "description": "Match list",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": { "$ref": "#/components/schemas/Match" }
+                },
+                "example": [
+                  {
+                    "uid": "bob",
+                    "firstName": "Bob",
+                    "age": 27,
+                    "city": "Chennai",
+                    "imageUrl": "https://res.cloudinary.com/demo/image/upload/v1/kindred/profiles/bob/photo.jpg",
+                    "matchedAt": "2026-12-26T07:09:43.019Z"
+                  }
+                ]
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid token",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "500": {
+            "description": "Server error",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          }
+        }
+      }
+    },
+    "/api/cloudinary/upload": {
+      "post": {
+        "tags": ["Cloudinary"],
+        "summary": "Upload my profile photo",
+        "description": "Send one image in the multipart `file` field. Allowed types: JPEG, PNG, and WebP. Maximum size: 5 MB. The server checks the image bytes, uploads it to `kindred/profiles/<uid>`, caps the stored image at 1280 x 1280 with quality 80, saves `photoUrl` and `photoPublicId` in `profiles/{uid}`, then deletes the old image. If the profile save fails, the new image is deleted.",
+        "security": [{ "bearerAuth": [] }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": ["file"],
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "format": "binary",
+                    "description": "Image file (JPEG, PNG, or WebP), max 5 MB"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Image uploaded and profile photo saved",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/CloudinaryUploadResponse" },
+                "example": {
+                  "secureUrl": "https://res.cloudinary.com/demo/image/upload/v1/kindred/profiles/firebase-user-id/abc.jpg",
+                  "publicId": "kindred/profiles/firebase-user-id/abc"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Missing file, wrong type, fake image, file over 5 MB, or no profile",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "401": {
+            "description": "Missing or invalid token",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "500": {
+            "description": "Server or Cloudinary error",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          }
+        }
+      }
+    },
+    "/api/cloudinary/image": {
+      "delete": {
+        "tags": ["Cloudinary"],
+        "summary": "Delete one of my Cloudinary images",
+        "description": "Send `public_id` as a query parameter or in a JSON body. A user can delete only images inside their own folder. If the image is the current profile photo, the server also clears `photoUrl` and `photoPublicId` in `profiles/{uid}`.",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          {
+            "name": "public_id",
+            "in": "query",
+            "required": false,
+            "description": "Cloudinary public ID. Use this or the JSON body field.",
+            "schema": { "type": "string", "example": "kindred/profiles/firebase-user-id/abc" }
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "public_id": { "type": "string", "example": "kindred/profiles/firebase-user-id/abc" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Image deleted",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/CloudinaryDeleteResponse" },
+                "example": {
+                  "publicId": "kindred/profiles/firebase-user-id/abc",
+                  "result": "ok"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Missing public_id or image is outside my folder",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "401": {
+            "description": "Missing or invalid token",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "500": {
+            "description": "Server or Cloudinary error",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT",
+        "description": "Firebase Authentication ID token"
+      }
+    },
+    "schemas": {
+      "Error": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "example": "invalid_argument"
+              },
+              "message": {
+                "type": "string",
+                "example": "Invalid request."
+              }
+            },
+            "required": ["code", "message"]
+          }
+        },
+        "required": ["error"]
+      },
+      "SignupCompleteRequest": {
+        "type": "object",
+        "required": ["dob"],
+        "properties": {
+          "dob": {
+            "type": "string",
+            "format": "date",
+            "description": "Date of birth in YYYY-MM-DD format",
+            "example": "2000-01-31"
+          }
+        }
+      },
+      "SignupCompleteResponse": {
+        "type": "object",
+        "properties": {
+          "uid": { "type": "string" },
+          "dob": { "type": "string" },
+          "age": { "type": "integer" },
+          "profileComplete": { "type": "boolean" }
+        }
+      },
+      "SwipeRequest": {
+        "type": "object",
+        "required": ["targetId", "decision"],
+        "properties": {
+          "targetId": {
+            "type": "string",
+            "description": "Firebase uid of the other user",
+            "example": "another-firebase-user-id"
+          },
+          "decision": {
+            "type": "string",
+            "enum": ["accept", "decline"]
+          }
+        }
+      },
+      "SwipeResponse": {
+        "type": "object",
+        "properties": {
+          "decision": { "type": "string" },
+          "alreadyDecided": { "type": "boolean" },
+          "matched": { "type": "boolean" },
+          "matchId": { "type": "string", "nullable": true }
+        }
+      },
+      "Match": {
+        "type": "object",
+        "properties": {
+          "uid": { "type": "string" },
+          "firstName": { "type": "string" },
+          "age": { "type": "integer" },
+          "city": { "type": "string" },
+          "imageUrl": { "type": "string" },
+          "matchedAt": { "type": "string", "format": "date-time" }
+        }
+      },
+      "CloudinaryUploadResponse": {
+        "type": "object",
+        "properties": {
+          "secureUrl": { "type": "string", "format": "uri" },
+          "publicId": { "type": "string" }
+        }
+      },
+      "CloudinaryDeleteResponse": {
+        "type": "object",
+        "properties": {
+          "publicId": { "type": "string" },
+          "result": { "type": "string", "example": "ok" }
+        }
+      }
+    }
+  }
+}

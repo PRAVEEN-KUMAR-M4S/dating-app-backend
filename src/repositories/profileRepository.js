@@ -22,6 +22,15 @@ function createProfileRepository(db) {
       return updateDocument(doc(uid), { age }, tx);
     },
 
+    /** Update only the Cloudinary photo fields. */
+    updatePhoto(uid, { secureUrl, publicId }, tx = null) {
+      return updateDocument(
+        doc(uid),
+        { photoUrl: secureUrl, photoPublicId: publicId },
+        tx,
+      );
+    },
+
     /** Read many profiles. Returns a Map of uid -> data. */
     async getMany(uids) {
       const unique = [...new Set(uids)];

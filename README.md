@@ -9,7 +9,7 @@ The API currently handles:
 - Creating and reading swipe decisions
 - Creating matches when two users accept each other
 - Listing the profiles of matched users
-- Signing direct image uploads to Cloudinary and deleting images
+- Uploading profile images to Cloudinary and deleting images
 
 ## 1. What happens when the server starts
 
@@ -33,7 +33,9 @@ This is the project's package configuration.
 - The main dependencies are:
       - `express` - creates the HTTP server and routes
     - `firebase-admin` - accesses Firebase Authentication and Firestore
-    - `cloudinary` - signs image uploads and deletes images
+    - `cloudinary` - uploads, signs, and deletes images
+    - `multer` - reads the uploaded image file from multipart requests
+    - `swagger-ui-express` - serves the interactive API docs
     - `dotenv` - loads variables from `.env`
 
 ### `src/index.js`
@@ -71,6 +73,7 @@ The app also:
 - Enables CORS.
 - Accepts JSON bodies up to 100 KB.
 - Provides `GET /health`.
+- Serves API docs at `/docs` and the OpenAPI file at `/openapi.json`.
 - Registers the signup, swipe, match, and Cloudinary route groups.
 - Handles unknown routes and errors.
 
@@ -183,6 +186,24 @@ Expected response:
 { "status": "ok" }
 ```
 
+## 3b. Interactive API docs
+
+Open the Swagger UI in a browser:
+
+- Local: `http://localhost:3000/docs`
+- Deployed: `https://dating-app-backend-i5q5.onrender.com/docs`
+
+The raw OpenAPI file is at `/openapi.json`. You can import it into Postman or another API tool.
+
+How to test protected routes in Swagger UI:
+
+1. Sign in to the Flutter app with a real test account.
+2. Get the Firebase ID token for that user.
+3. Click **Authorize** and paste only the token.
+4. Open a route, click **Try it out**, fill the fields, and click **Execute**.
+
+The docs are public. The API routes still check the token.
+
 ## 4. API authentication
 
 Protected endpoints require a Firebase Authentication ID token:
@@ -220,9 +241,10 @@ Routes only decide which HTTP method and URL should call each controller.
 | File | Endpoint | Purpose |
 |---|---|---|
 | `src/routes/signup.js` | `POST /signup/complete` | Complete the user's signup |
+| `openapi.json` | `GET /docs`, `GET /openapi.json` | Swagger UI and OpenAPI file |
 | `src/routes/swipes.js` | `POST /swipes` | Save an accept or decline decision |
 | `src/routes/matches.js` | `GET /matches` | List matched profiles |
-| `src/routes/cloudinary.js` | `GET /api/cloudinary/signature` | Sign a direct Cloudinary upload |
+| `src/routes/cloudinary.js` | `POST /api/cloudinary/upload` | Upload a profile image through the server |
 | `src/routes/cloudinary.js` | `DELETE /api/cloudinary/image` | Delete one Cloudinary image |
 
 Authentication middleware runs before every endpoint.
@@ -242,7 +264,7 @@ Controllers handle HTTP concerns:
 | `src/controllers/signupController.js` | Validates `dob` for `POST /signup/complete` |
 | `src/controllers/swipesController.js` | Validates `targetId` and `decision` for `POST /swipes` |
 | `src/controllers/matchesController.js` | Gets the authenticated UID and calls the matches service |
-| `src/controllers/cloudinaryController.js` | Validates `public_id` and calls the Cloudinary service |
+| `src/controllers/cloudinaryController.js` | Checks `req.file` and `public_id`, then calls the Cloudinary service |
 
 ### Services
 
@@ -253,7 +275,7 @@ Services contain business rules. They do not handle HTTP status codes or Express
 | `src/services/signupService.js` | Validates and saves signup data |
 | `src/services/swipeService.js` | Validates swipes and detects or creates matches |
 | `src/services/matchesService.js` | Converts stored match documents into profile data for the client |
-| `src/services/cloudinaryService.js` | Signs uploads per user folder and deletes only the user's own images |
+| `src/services/cloudinaryService.js` | Uploads images, signs uploads per user folder, and deletes only the user's own images |
 
 ### Repositories
 
@@ -263,7 +285,7 @@ Repositories contain Firestore and Firebase Auth access. The services never call
 |---|---|
 | `src/repositories/authRepository.js` | Firebase Authentication account operations |
 | `src/repositories/userRepository.js` | Reads and writes `users/{uid}` |
-| `src/repositories/profileRepository.js` | Reads and writes `profiles/{uid}` |
+| `src/repositories/profileRepository.js` | Reads and writes `profiles/{uid}`, including the photo fields |
 | `src/repositories/swipeRepository.js` | Reads and writes swipe decisions |
 | `src/repositories/matchRepository.js` | Reads and creates match documents |
 | `src/repositories/transactionRepository.js` | Runs Firestore transactions |
@@ -443,31 +465,36 @@ Example response:
 
 The list is sorted with the newest match first.
 
-### Cloudinary upload signature
+### Upload a profile image
 
 ```http
-GET /api/cloudinary/signature
+POST /api/cloudinary/upload
 Authorization: Bearer <firebase-id-token>
+Content-Type: multipart/form-data
+
+file=<image file>
 ```
+
+Rules:
+
+- Send one image in the multipart `file` field.
+- Allowed types: JPEG, PNG, and WebP. Maximum size: 5 MB.
+- The image must be a real JPEG, PNG, or WebP file.
+- The image goes to the verified user's folder: `kindred/profiles/<uid>`.
+- An incoming transformation limits the stored image to fit 1280 x 1280 at quality 80.
+- The server uploads the image to Cloudinary, saves `photoUrl` and `photoPublicId` in `profiles/{uid}`, then deletes the old image.
+- If the profile save fails, the server deletes the new image.
 
 Example response:
 
 ```json
 {
-  "signature": "<signature>",
-  "timestamp": 1790000000,
-  "folder": "kindred/profiles/firebase-user-id",
-  "cloudName": "your-cloud-name",
-  "apiKey": "your-api-key"
+  "secureUrl": "https://res.cloudinary.com/<cloud>/image/upload/v1/kindred/profiles/firebase-user-id/abc.jpg",
+  "publicId": "kindred/profiles/firebase-user-id/abc"
 }
 ```
 
-Rules:
-
-- The folder is built from the verified uid, so each user has their own folder.
-- The signature signs `timestamp` and `folder` with `CLOUDINARY_API_SECRET`.
-- The app sends the compressed image, `api_key`, `timestamp`, `signature`, and `folder` to `https://api.cloudinary.com/v1_1/<cloudName>/image/upload`.
-- The image never passes through this server.
+The Flutter app compresses the image before it calls this endpoint.
 
 ### Delete a Cloudinary image
 
@@ -476,7 +503,7 @@ DELETE /api/cloudinary/image?public_id=kindred/profiles/firebase-user-id/abc123
 Authorization: Bearer <firebase-id-token>
 ```
 
-The `public_id` can also be sent in a JSON body. A user can delete only images inside their own folder. The image is removed from Cloudinary to free storage credits.
+The `public_id` can also be sent in a JSON body. A user can delete only images inside their own folder. If the image is the user's current profile photo, the server also clears `photoUrl` and `photoPublicId` in `profiles/{uid}`. The image is removed from Cloudinary to free storage credits.
 
 Example response:
 
@@ -598,6 +625,7 @@ server/
 |-- package.json                 npm scripts and dependencies
 |-- package-lock.json            Locked dependency versions
 |-- README.md                    This guide
+|-- openapi.json                 OpenAPI file for Swagger UI
 `-- src/
     |-- index.js                 Program entry point
     |-- app.js                   Express app and dependency wiring
@@ -611,10 +639,11 @@ server/
     |   |-- signup.js            POST /signup/complete route
     |   |-- swipes.js            POST /swipes route
     |   |-- matches.js           GET /matches route
-    |   `-- cloudinary.js        Cloudinary signature and delete routes
+    |   `-- cloudinary.js        Cloudinary upload and delete routes
     |-- middleware/
     |   |-- auth.js              Firebase Bearer-token verification
     |   |-- cors.js              Browser CORS handling
+    |   |-- upload.js            Multipart image upload handling
     |   `-- errors.js            HTTP error responses
     |-- controllers/
     |   |-- signupController.js  Signup HTTP input handling
@@ -625,7 +654,7 @@ server/
     |   |-- signupService.js     Signup business rules
     |   |-- swipeService.js      Swipe and matching business rules
     |   |-- matchesService.js    Match presentation logic
-    |   `-- cloudinaryService.js Cloudinary signing and delete rules
+    |   `-- cloudinaryService.js Cloudinary upload and delete rules
     |-- repositories/
     |   |-- authRepository.js    Firebase Auth access
     |   |-- userRepository.js    users/{uid} access

@@ -41,7 +41,7 @@ function createDependencies() {
       matchRepository,
       profileRepository,
     }),
-    cloudinary: createCloudinaryService(),
+    cloudinary: createCloudinaryService({ profileRepository }),
   };
 }
 
