@@ -1,0 +1,106 @@
+rules_version = '2';
+
+// Kindred Firestore security rules.
+// The Express API uses the Admin SDK and is not limited by these rules.
+// Client (Flutter) access is deny-by-default, then opened only where needed.
+//
+// Data model:
+//   users/{uid}                              private: fullName, dob (no email)
+//   profiles/{uid}                           public profile for signed-in users
+//   swipes/{uid}/decisions/{targetUid}       private swipe history, server writes only
+//   matches/{uidA_uidB}                      users: [uidA, uidB], createdAt, server writes only
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(uid) {
+      return signedIn() && request.auth.uid == uid;
+    }
+
+    function changedKeys() {
+      return request.resource.data.diff(resource.data).affectedKeys();
+    }
+
+    // ---- users/{uid}: private data (full name, date of birth) ----
+    // Only the owner can read it. The owner can edit only fullName.
+    // dob is written once by the server at signup and never edited by a client.
+    // There is no email field in Firestore.
+    match /users/{uid} {
+      allow get: if isOwner(uid);
+      allow list: if false;
+      allow create, delete: if false;
+      allow update: if isOwner(uid)
+        && changedKeys().hasOnly(['fullName'])
+        && request.resource.data.fullName is string
+        && request.resource.data.fullName.size() >= 2
+        && request.resource.data.fullName.size() <= 80;
+    }
+
+    // ---- profiles/{uid}: shown in Discover and Matches ----
+    // Any signed-in user can read profiles. Only the owner can edit.
+    // age is set by the server and cannot be changed by a client.
+    match /profiles/{uid} {
+      allow get, list: if signedIn();
+      allow create, delete: if false;
+      // The owner can set or replace the photo before the profile is complete.
+      allow update: if isOwner(uid)
+        && changedKeys().hasOnly(['photoUrl', 'photoPublicId'])
+        && request.resource.data.photoUrl is string
+        && request.resource.data.photoUrl.size() <= 500
+        && request.resource.data.photoPublicId is string
+        && request.resource.data.photoPublicId.size() <= 300;
+      allow update: if isOwner(uid)
+        && changedKeys().hasOnly([
+             'firstName', 'gender', 'city', 'bio', 'interests', 'photoUrl', 'photoPublicId', 'profileComplete'
+           ])
+        && request.resource.data.age == resource.data.age
+        && request.resource.data.firstName is string
+        && request.resource.data.firstName.size() >= 1
+        && request.resource.data.firstName.size() <= 80
+        && request.resource.data.gender in ['Man', 'Woman', 'Non-binary']
+        && request.resource.data.city is string
+        && request.resource.data.city.size() >= 1
+        && request.resource.data.city.size() <= 60
+        && request.resource.data.bio is string
+        && request.resource.data.bio.size() <= 160
+        && request.resource.data.interests is list
+        && request.resource.data.interests.size() <= 10
+        && request.resource.data.interests.hasOnly([
+             'Coffee', 'Hiking', 'Photography', 'Cooking', 'Live Music',
+             'Reading', 'Travel', 'Yoga', 'Art', 'Cycling'
+           ])
+        && request.resource.data.photoUrl is string
+        && request.resource.data.photoUrl.size() <= 500
+        && request.resource.data.photoPublicId is string
+        && request.resource.data.photoPublicId.size() <= 300
+        && request.resource.data.profileComplete == true;
+    }
+
+    // ---- swipes/{uid}/decisions/{targetUid}: private swipe history ----
+    // Only the owner can read own decisions. No client writes (the API does).
+    match /swipes/{uid} {
+      allow read, write: if false;
+
+      match /decisions/{targetUid} {
+        allow get, list: if isOwner(uid);
+        allow create, update, delete: if false;
+      }
+    }
+
+    // ---- matches/{matchId}: only the two people in the match can read it ----
+    // No client writes. A match is created only by the API after both accepts.
+    match /matches/{matchId} {
+      allow get, list: if signedIn() && request.auth.uid in resource.data.users;
+      allow create, update, delete: if false;
+    }
+
+    // ---- Everything else: deny ----
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
